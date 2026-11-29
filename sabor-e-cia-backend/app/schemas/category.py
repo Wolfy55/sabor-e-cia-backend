@@ -8,6 +8,10 @@ class CategoryCreate(BaseModel):
     name: str
     description: str | None = None
 
+class CategoryUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+
 class CategoryResponse(BaseModel):
     """Define os dados necessários para cadastrar uma categoria."""
 

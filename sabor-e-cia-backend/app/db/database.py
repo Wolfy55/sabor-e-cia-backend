@@ -12,7 +12,7 @@ engine = create_engine(
 
 # Gerenciador de conexões
 SessionLocal = sessionmaker(
-    autocomit=False,
+    autocommit=False,
     autoflush=False,
     bind=engine
 )
