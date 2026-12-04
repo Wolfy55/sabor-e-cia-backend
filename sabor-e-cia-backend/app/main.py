@@ -1,3 +1,29 @@
+import os
+from pathlib import Path
+
+
+def load_local_environment() -> None:
+    """Carrega as configurações do arquivo .env sem dependências extras."""
+    env_file = Path(__file__).resolve().parents[1] / ".env"
+    try:
+        lines = env_file.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if key and key not in os.environ:
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+                value = value[1:-1]
+            os.environ[key] = value
+
+
+load_local_environment()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 

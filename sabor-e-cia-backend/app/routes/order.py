@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.security import get_current_owner
@@ -14,12 +14,18 @@ from app.schemas.order import (
     OrderResponse,
     OrderStatusUpdate,
 )
+from app.services.mercado_pago import (
+    create_preference,
+    get_payment,
+    require_payment_configuration,
+    verify_webhook_signature,
+)
 
 router = APIRouter(prefix="/pedidos", tags=["Orders"])
 CENT = Decimal("0.01")
 
 
-def serialize_order(order: Order) -> OrderResponse:
+def serialize_order(order: Order, checkout_url: str | None = None) -> OrderResponse:
     return OrderResponse(
         numero=f"SC-{order.id:06d}",
         status=order.status,
@@ -36,7 +42,14 @@ def serialize_order(order: Order) -> OrderResponse:
             for item in order.items
         ],
         criado_em=order.created_at,
-        mensagem="Pedido registrado para demonstração. Nenhuma cobrança real foi realizada.",
+        mensagem=(
+            "Pedido registrado. Finalize o pagamento no Mercado Pago."
+            if checkout_url
+            else "Pedido registrado. O pagamento será feito na entrega."
+            if order.payment_method == "dinheiro"
+            else "Pagamento em processamento. A confirmação depende do Mercado Pago."
+        ),
+        checkout_url=checkout_url,
     )
 
 
@@ -101,6 +114,11 @@ def create_order(data: OrderCreate, db: Session = Depends(get_db)):
     if data.pagamento != "dinheiro" and data.troco is not None:
         raise HTTPException(status_code=422, detail="O campo troco só pode ser enviado para pagamento em dinheiro.")
 
+    if data.pagamento == "mercado_pago":
+        _, webhook_url, frontend_url, environment = require_payment_configuration()
+    else:
+        webhook_url = frontend_url = environment = None
+
     order = Order(
         customer_name=data.cliente.nome.strip(),
         customer_phone=data.cliente.telefone,
@@ -111,13 +129,57 @@ def create_order(data: OrderCreate, db: Session = Depends(get_db)):
         notes=data.observacoes,
         total=total,
         status="recebido",
-        payment_status="simulado",
+        payment_status="pendente",
         items=order_items,
     )
     db.add(order)
     db.commit()
     db.refresh(order)
-    return serialize_order(load_order(db, order.id))
+    order = load_order(db, order.id)
+    if data.pagamento == "mercado_pago":
+        try:
+            checkout_url = create_preference(order, webhook_url, frontend_url, environment)
+        except HTTPException:
+            db.delete(order)
+            db.commit()
+            raise
+        return serialize_order(order, checkout_url)
+    return serialize_order(order)
+
+
+@router.post("/webhook/mercado-pago", include_in_schema=False)
+def mercado_pago_webhook(request: Request, db: Session = Depends(get_db)):
+    payment_id = request.query_params.get("data.id")
+    event_type = request.query_params.get("type") or request.query_params.get("topic")
+    if event_type and event_type != "payment":
+        return {"received": True}
+
+    if not verify_webhook_signature(
+        request.headers.get("x-signature"),
+        request.headers.get("x-request-id"),
+        payment_id,
+    ):
+        raise HTTPException(status_code=401, detail="Assinatura de notificação inválida.")
+
+    payment = get_payment(payment_id)
+    try:
+        order_id = int(payment.get("external_reference", ""))
+    except (TypeError, ValueError):
+        return {"received": True}
+
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order or order.payment_method != "mercado_pago":
+        return {"received": True}
+
+    amount = payment.get("transaction_amount")
+    if payment.get("currency_id") != "BRL" or amount is None or Decimal(str(amount)).quantize(CENT) != order.total:
+        return {"received": True}
+
+    provider_status = payment.get("status")
+    if provider_status in {"approved", "pending", "rejected", "cancelled", "refunded", "charged_back"}:
+        order.payment_status = provider_status
+        db.commit()
+    return {"received": True}
 
 
 @router.get("", response_model=list[OrderResponse])

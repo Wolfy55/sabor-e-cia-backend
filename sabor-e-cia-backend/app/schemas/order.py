@@ -19,7 +19,7 @@ class OrderCreate(BaseModel):
     cliente: CustomerData
     entrega: Literal["mesa", "balcao"]
     mesa: str | None = Field(default=None, max_length=20)
-    pagamento: Literal["pix", "credito", "debito", "dinheiro"]
+    pagamento: Literal["mercado_pago", "dinheiro"]
     troco: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
     observacoes: str | None = Field(default=None, max_length=1000)
     itens: list[OrderItemCreate] = Field(min_length=1)
@@ -42,6 +42,7 @@ class OrderResponse(BaseModel):
     itens: list[OrderItemResponse]
     criado_em: datetime
     mensagem: str
+    checkout_url: str | None = None
 
 
 class OrderStatusUpdate(BaseModel):
