@@ -2,8 +2,10 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_owner
 from app.db.database import get_db
 from app.models.category import Category
+from app.models.owner import OwnerAccount
 from app.schemas.category import (
     CategoryCreate,
     CategoryUpdate,
@@ -19,7 +21,8 @@ router = APIRouter(
 @router.post("/", response_model=CategoryResponse, status_code=201)
 def create_category(
     category: CategoryCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _owner: OwnerAccount = Depends(get_current_owner),
 ):
     existing = db.query(Category).filter(
         Category.name == category.name
@@ -31,7 +34,9 @@ def create_category(
             detail="Category already exists"
         )
 
-    new_category = Category(**category.model_dump())
+    category_data = category.model_dump()
+    category_data["description"] = category_data.get("description") or ""
+    new_category = Category(**category_data)
 
     db.add(new_category)
     db.commit()
@@ -67,7 +72,8 @@ def get_category(
 def update_category(
     category_id: int,
     data: CategoryUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _owner: OwnerAccount = Depends(get_current_owner),
 ):
     category = db.query(Category).filter(
         Category.id == category_id
@@ -94,6 +100,8 @@ def update_category(
             )
 
     for key, value in changes.items():
+        if key == "description" and value is None:
+            value = ""
         setattr(category, key, value)
 
     db.commit()
@@ -105,7 +113,8 @@ def update_category(
 @router.delete("/{category_id}", status_code=204)
 def delete_category(
     category_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _owner: OwnerAccount = Depends(get_current_owner),
 ):
     category = db.query(Category).filter(
         Category.id == category_id

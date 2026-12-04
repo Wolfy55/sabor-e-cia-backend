@@ -1,30 +1,36 @@
-from sqlalchemy import create_engine
+import os
+from pathlib import Path
+
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-# Endereço do banco de dados
-DATABASE_URL = "sqlite:///./sabor_e_cia.db"
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./sabor_e_cia.db")
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
-# Configuração da conexão
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
-)
+engine = create_engine(DATABASE_URL, connect_args=connect_args)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-# Gerenciador de conexões
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
 
-# Classe base dos modelos
 class Base(DeclarativeBase):
     pass
 
-# Dependência para disponibilizar o banco nas rotas
+
 def get_db():
     db = SessionLocal()
     try:
         yield db
     finally:
-        db.close
+        db.close()
+
+
+def prepare_database_schema() -> None:
+    """Prepara as tabelas e preserva contas durante a troca de e-mail para nome de usuário."""
+    inspector = inspect(engine)
+    if inspector.has_table("owner_accounts"):
+        columns = {column["name"] for column in inspector.get_columns("owner_accounts")}
+        if "email" in columns and "username" not in columns:
+            with engine.begin() as connection:
+                connection.exec_driver_sql(
+                    "ALTER TABLE owner_accounts RENAME COLUMN email TO username"
+                )
+    Base.metadata.create_all(bind=engine)
