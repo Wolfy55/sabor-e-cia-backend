@@ -41,7 +41,7 @@ O Neon fornece o PostgreSQL. Para executar esta API FastAPI, publique o backend 
 
 Crie um Web Service conectado ao repositório do backend e configure:
 
-- Root Directory: `backend`
+- Root Directory: `sabor-e-cia-backend`
 - Build Command: `pip install -r requirements.txt`
 - Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 
