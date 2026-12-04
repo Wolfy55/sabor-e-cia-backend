@@ -30,12 +30,18 @@ def configured_cors_origins() -> list[str]:
         "CORS_ORIGINS",
         "http://localhost:5173,http://127.0.0.1:5173",
     )
-    return [origin.strip().rstrip("/") for origin in origins.split(",") if origin.strip()]
+    configured = [origin.strip().rstrip("/") for origin in origins.split(",") if origin.strip()]
+    frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+    if frontend_url and frontend_url not in configured:
+        configured.append(frontend_url)
+    return configured
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.db.database import prepare_database_schema
+from app.db.database import engine, prepare_database_schema
 from app.models import Category, Order, OrderItem, OwnerAccount, Product  # noqa: F401
 from app.routes import auth_router, category_router, order_router, product_router
 from app.services.seed import initialize_catalog
@@ -51,9 +57,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        *configured_cors_origins(),
-    ],
+    allow_origins=configured_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -72,3 +76,14 @@ def home():
         "documentation": "/docs",
         "version": app.version,
     }
+
+
+@app.get("/health", tags=["Status"])
+def health():
+    """Confirma que a API está ativa e consegue consultar o banco configurado."""
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Banco de dados indisponível") from None
+    return {"status": "ok", "database": "ok"}

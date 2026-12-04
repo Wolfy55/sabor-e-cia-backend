@@ -72,3 +72,19 @@ Para configurar em ambiente de teste:
 5. Reinicie a API para que ela leia as configurações do `.env`.
 
 Sem essas configurações, pedidos em dinheiro continuam disponíveis e a opção de pagamento online informa que ainda não está configurada. Para pagamentos reais, o responsável pela cafeteria deve configurar as credenciais de produção e o endpoint HTTPS no painel do provedor.
+
+## Deploy do backend na Vercel
+
+O código do backend fica na subpasta `sabor-e-cia-backend/` da raiz do repositório. No projeto Vercel, configure **Root Directory** como `sabor-e-cia-backend`. Deixe Build Command e Output Directory nos valores automáticos. A Vercel instala o `requirements.txt` dessa pasta e usa o `index.py`, que exporta a aplicação FastAPI `app` de `app.main`. Para esta aplicação não é necessário `vercel.json` nem uma pasta `api/`.
+
+Configure no painel Vercel, em **Settings > Environment Variables**, para Production (e Preview, se usar):
+
+- `DATABASE_URL`: URL PostgreSQL do Neon. A URL pooled (host contendo `-pooler`) é adequada para as requisições. Não configure SQLite na Vercel.
+- `APP_ENV`: `production`.
+- `JWT_SECRET_KEY`: chave aleatória forte, guardada somente nas variáveis secretas da Vercel.
+- `CORS_ORIGINS`: origem exata do frontend, por exemplo `https://seu-site.vercel.app`, sem barra final. Separe outras origens por vírgulas.
+- `FRONTEND_URL`: URL do frontend; também é incluída na lista CORS.
+
+Após publicar, confira `/health`; deve responder `{"status":"ok","database":"ok"}`. `/`, `/docs` e `/openapi.json` também devem responder. Um `503` em `/health` indica que a API está no ar, mas não conseguiu consultar o banco. No projeto Vercel do frontend, defina `VITE_API_URL` com a URL HTTPS deste backend, sem barra final, e faça um novo deploy do frontend.
+
+Se o log continuar mostrando um build muito rápido sem instalar Python nem criar função, confirme que o projeto Vercel está usando o branch com `sabor-e-cia-backend/index.py` e `sabor-e-cia-backend/requirements.txt`, e que **Root Directory** está como `sabor-e-cia-backend`.
