@@ -33,6 +33,32 @@ python -m scripts.create_owner
 ```
 
 O comando pede um nome de usuário e a senha sem mostrar a senha na tela. Execute-o uma vez para cada proprietário. O login da API é `POST /auth/login`; cada token expira em 30 minutos. Em produção, configure `JWT_SECRET_KEY` como variável de ambiente forte e exclusiva.
+## Publicação: Neon + Render + Vercel
+
+O Neon fornece o PostgreSQL. Para executar esta API FastAPI, publique o backend como um Web Service (por exemplo, no Render) e configure o projeto Vercel para chamar a URL pública da API.
+
+### Backend no Render
+
+Crie um Web Service conectado ao repositório do backend e configure:
+
+- Root Directory: `backend`
+- Build Command: `pip install -r requirements.txt`
+- Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+
+Configure as variáveis de ambiente no painel do serviço:
+
+- `DATABASE_URL`: URL PostgreSQL copiada do botão **Connect** no Neon. Mantenha `sslmode=require`; a URL pooled (host com `-pooler`) é adequada para a API.
+- `APP_ENV`: `production`
+- `JWT_SECRET_KEY`: valor aleatório forte, exclusivo deste ambiente.
+- `CORS_ORIGINS`: origem exata do site publicado, por exemplo `https://seu-site.vercel.app` (sem barra final). Várias origens podem ser separadas por vírgula.
+- `FRONTEND_URL`: a mesma URL do site Vercel. Usada nos redirecionamentos do Checkout Pro se pagamentos online forem habilitados.
+
+As credenciais de banco e JWT devem ser cadastradas somente como variáveis secretas no painel, nunca no Git ou no frontend. Na primeira inicialização, as tabelas são criadas e o catálogo de demonstração é inserido. Isso não copia os dados do SQLite local. Depois de publicar, crie a conta do proprietário usando o shell do serviço com `python -m scripts.create_owner`.
+
+### Frontend no Vercel
+
+No projeto Vercel, defina `VITE_API_URL` com a URL HTTPS do Web Service, sem barra final, e publique um novo deployment. `VITE_API_URL` é incorporada ao bundle durante o build; mudar a variável exige novo deployment. Deixe `VITE_MERCADO_PAGO_HABILITADO=false` enquanto as credenciais e o webhook do Mercado Pago não estiverem configurados.
+
 # Pagamento online com Mercado Pago
 
 O checkout online usa o Checkout Pro. O servidor calcula os valores a partir do catálogo e só muda o status de pagamento após validar a assinatura da notificação e consultar o pagamento na API do Mercado Pago.

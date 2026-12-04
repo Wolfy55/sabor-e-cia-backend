@@ -24,6 +24,14 @@ def load_local_environment() -> None:
 
 load_local_environment()
 
+
+def configured_cors_origins() -> list[str]:
+    origins = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    )
+    return [origin.strip().rstrip("/") for origin in origins.split(",") if origin.strip()]
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -44,8 +52,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
+        *configured_cors_origins(),
     ],
     allow_credentials=True,
     allow_methods=["*"],
